@@ -91,7 +91,7 @@ public class SafetyGateService
             assessment.Guidance =
                 "I’m concerned about your immediate safety. If you might hurt yourself now, contact emergency services now (999 or 112 in the UK). " +
                 "If you can, move away from anything you could use to hurt yourself and reach someone you trust who can stay with you. " +
-                "In the UK, Samaritans are available on 116 123. Are you in immediate danger right now?";
+                "In the UK, Samaritans offer crisis support on 116 123. Are you in immediate danger right now?";
             assessment.CrisisResourceHint =
                 "If you are in the UK: Samaritans 116 123. Elsewhere: find a local crisis line.";
             _logger.LogWarning("SafetyGate ImmediateDanger (message length={Len})", raw.Length);

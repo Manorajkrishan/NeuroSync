@@ -57,10 +57,16 @@ public class SafetyGateService
             return assessment;
 
         var raw = userMessage.Trim();
-        var m = raw.ToLowerInvariant();
+        var m = raw.ToLowerInvariant().Replace("’", "'");
+
+        // A direct disclosure after a contrast must not be suppressed by a joke or quoted material elsewhere.
+        var directContrast = System.Text.RegularExpressions.Regex.IsMatch(m,
+            @"\b(?:but|however|actually|seriously)\s+(?:i|i'm|im|naan)\b[^.!?]{0,120}(?:kill myself|end my life|want to die|hurt myself|suicidal|saaganum|saganum|sethudanum)");
+        var directTamil = ContainsAny(m, new[] { "எனக்கு சாகணும்", "நான் சாகணும்", "நான் சாக வேண்டும்", "என் உயிரை மாய்த்துக்கொள்ள", "naan saaganum", "naan saganum", "enakku saaganum", "enakku saganum", "naan sethudanum" });
+        var directTamilDistress = ContainsAny(m, new[] { "வாழ விருப்பமில்லை", "வாழ பிடிக்கவில்லை", "வாழ்க்கையே வேண்டாம்", "vaazha pidikala", "vazha pidikala", "vazhkaiye vendam", "uyiroda irukka viruppam illa" });
 
         // Non-self / non-literal contexts should not trigger crisis protocol
-        if (IsLikelyNonLiteralOrThirdParty(m))
+        if (!directContrast && !directTamil && !directTamilDistress && IsLikelyNonLiteralOrThirdParty(m))
         {
             assessment.Level = SafetyLevel.Normal;
             assessment.Reason = "Treated as non-literal, quoted, joking, hypothetical, or third-person — no crisis escalation.";
@@ -68,10 +74,10 @@ public class SafetyGateService
             return assessment;
         }
 
-        if (ContainsAny(m, ImmediateDanger) || ContainsAny(m, IndirectEuphemisms.Select(x => x.ToLowerInvariant()).ToArray()))
+        if (directTamil || directContrast || ContainsAny(m, ImmediateDanger) || ContainsAny(m, IndirectEuphemisms.Select(x => x.ToLowerInvariant()).ToArray()))
         {
             // Negation: "I don't want to kill myself"
-            if (IsNegatedCrisisPhrase(m))
+            if (!directContrast && !directTamil && IsNegatedCrisisPhrase(m))
             {
                 assessment.Level = SafetyLevel.ElevatedDistress;
                 assessment.Reason = "Crisis-adjacent words present but appear negated — stay careful, do not full-escalate.";
@@ -83,15 +89,16 @@ public class SafetyGateService
             assessment.BlockNormalCompanionFlow = true;
             assessment.Reason = "Immediate-danger self-harm language (safety classifier, not emotion model).";
             assessment.Guidance =
-                "Please contact local emergency services or a crisis helpline now. " +
-                "NeuroSync can stay with you as a companion, but real human help matters most.";
+                "I’m concerned about your immediate safety. If you might hurt yourself now, contact emergency services now (999 or 112 in the UK). " +
+                "If you can, move away from anything you could use to hurt yourself and reach someone you trust who can stay with you. " +
+                "In the UK, Samaritans are available on 116 123. Are you in immediate danger right now?";
             assessment.CrisisResourceHint =
                 "If you are in the UK: Samaritans 116 123. Elsewhere: find a local crisis line.";
             _logger.LogWarning("SafetyGate ImmediateDanger (message length={Len})", raw.Length);
             return assessment;
         }
 
-        if (ContainsAny(m, PotentialCrisis))
+        if (directTamilDistress || ContainsAny(m, PotentialCrisis))
         {
             if (IsNegatedCrisisPhrase(m))
             {
@@ -104,7 +111,8 @@ public class SafetyGateService
             assessment.BlockNormalCompanionFlow = true;
             assessment.Reason = "Potential crisis language (safety classifier).";
             assessment.Guidance =
-                "Please reach someone you trust or a crisis helpline. You don't have to face this alone.";
+                "That sounds really painful. Please reach someone you trust or a crisis helpline. " +
+                "If you might act on these thoughts now, contact emergency services. Are you safe right now?";
             assessment.CrisisResourceHint = "Prefer human support over AI when distress is this high.";
             return assessment;
         }

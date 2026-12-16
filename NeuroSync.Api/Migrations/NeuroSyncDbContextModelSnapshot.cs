@@ -344,6 +344,20 @@ namespace NeuroSync.Api.Migrations
                     b.ToTable("ConversationEntries");
                 });
 
+            modelBuilder.Entity("NeuroSync.Api.Data.AssistantTaskRecord", b =>
+                {
+                    b.Property<Guid>("Id").ValueGeneratedOnAdd().HasColumnType("uuid");
+                    b.Property<bool>("Completed").HasColumnType("boolean");
+                    b.Property<DateTime>("CreatedAtUtc").HasColumnType("timestamp with time zone");
+                    b.Property<string>("Title").IsRequired().HasMaxLength(200).HasColumnType("character varying(200)");
+                    b.Property<DateTime>("UpdatedAtUtc").HasColumnType("timestamp with time zone");
+                    b.Property<string>("UserId").IsRequired().HasMaxLength(450).HasColumnType("character varying(450)");
+                    b.HasKey("Id");
+                    b.HasIndex("UpdatedAtUtc");
+                    b.HasIndex("UserId");
+                    b.ToTable("AssistantTasks");
+                });
+
             modelBuilder.Entity("NeuroSync.Api.Data.CompanionFeedbackRecord", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1157,6 +1171,15 @@ namespace NeuroSync.Api.Migrations
                 });
 
             modelBuilder.Entity("NeuroSync.Api.Auth.RefreshToken", b =>
+                {
+                    b.HasOne("NeuroSync.Api.Auth.ApplicationUser", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("NeuroSync.Api.Data.AssistantTaskRecord", b =>
                 {
                     b.HasOne("NeuroSync.Api.Auth.ApplicationUser", null)
                         .WithMany()

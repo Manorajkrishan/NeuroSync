@@ -37,6 +37,7 @@ public sealed record AccountExport(
     IReadOnlyList<ConversationHistoryEntry> Conversations,
     IReadOnlyList<PersistentMemoryItem> Memories,
     IReadOnlyList<CompanionFeedbackRecord> CompanionFeedback,
+    IReadOnlyList<AssistantTaskRecord> AssistantTasks,
     UserBaselineRecord? Baseline,
     string RetentionNote);
 
@@ -96,6 +97,15 @@ public sealed class AccountDataService : IAccountDataService
         profile.FaceAnalysisEnabled = consent.FaceAnalysisConsent;
         profile.IoTEnabled = consent.IoTConsent;
         profile.ShareLearningData = consent.DataSharingConsent;
+        if (!consent.DataSharingConsent)
+        {
+            // Revocation applies to previously consented feedback as well.
+            var sharedFeedback = await _db.CompanionFeedback
+                .Where(f => f.UserId == userId && f.ShareForLearning)
+                .ToListAsync(cancellationToken).ConfigureAwait(false);
+            foreach (var feedback in sharedFeedback)
+                feedback.ShareForLearning = false;
+        }
         profile.UpdatedAtUtc = DateTime.UtcNow;
         await _db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
     }
@@ -226,6 +236,7 @@ public sealed class AccountDataService : IAccountDataService
     public async Task DeleteOwnedDataAsync(string userId, CancellationToken cancellationToken = default)
     {
         await DeleteMemoryDataAsync(userId, cancellationToken).ConfigureAwait(false);
+        _db.AssistantTasks.RemoveRange(_db.AssistantTasks.Where(m => m.UserId == userId));
         _db.UserPreferences.RemoveRange(_db.UserPreferences.Where(m => m.UserId == userId));
         _db.UserPrivacyProfiles.RemoveRange(_db.UserPrivacyProfiles.Where(m => m.UserId == userId));
         _db.RefreshTokens.RemoveRange(_db.RefreshTokens.Where(m => m.UserId == userId));
@@ -254,6 +265,8 @@ public sealed class AccountDataService : IAccountDataService
             .Take(200)
             .ToListAsync(cancellationToken)
             .ConfigureAwait(false);
+        var tasks = await _db.AssistantTasks.AsNoTracking().Where(t => t.UserId == userId)
+            .OrderByDescending(t => t.CreatedAtUtc).ToListAsync(cancellationToken).ConfigureAwait(false);
         return new AccountExport(
             DateTime.UtcNow,
             userId,
@@ -264,6 +277,7 @@ public sealed class AccountDataService : IAccountDataService
             conversations,
             memories,
             feedback,
+            tasks,
             await _db.UserBaselines.AsNoTracking().FirstOrDefaultAsync(b => b.UserId == userId, cancellationToken).ConfigureAwait(false),
             $"Session context expires after 45 minutes and is not this export. Stored account data, including explicit response feedback, is kept for {RetentionDays} days or until you delete it. NeuroSync is not a medical record.");
     }
@@ -279,12 +293,15 @@ public sealed class AccountDataService : IAccountDataService
             .ToListAsync(cancellationToken).ConfigureAwait(false);
         var oldFeedback = await _db.CompanionFeedback.Where(c => c.CreatedAtUtc < cutoff)
             .ToListAsync(cancellationToken).ConfigureAwait(false);
-        if (oldConversations.Count == 0 && oldMemories.Count == 0 && oldLegacy.Count == 0 && oldFeedback.Count == 0)
+        var oldTasks = await _db.AssistantTasks.Where(t => t.UpdatedAtUtc < cutoff)
+            .ToListAsync(cancellationToken).ConfigureAwait(false);
+        if (oldConversations.Count == 0 && oldMemories.Count == 0 && oldLegacy.Count == 0 && oldFeedback.Count == 0 && oldTasks.Count == 0)
             return;
         _db.ConversationHistories.RemoveRange(oldConversations);
         _db.PersistentMemories.RemoveRange(oldMemories);
         _db.ConversationEntries.RemoveRange(oldLegacy);
         _db.CompanionFeedback.RemoveRange(oldFeedback);
+        _db.AssistantTasks.RemoveRange(oldTasks);
         await _db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
     }
 

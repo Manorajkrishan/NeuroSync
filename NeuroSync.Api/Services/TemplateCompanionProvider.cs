@@ -8,7 +8,7 @@ namespace NeuroSync.Api.Services;
 /// </summary>
 public class TemplateCompanionProvider : ICompanionProvider
 {
-    private static readonly Random Rng = new();
+    
 
     public string ProviderId => "template-v2";
 
@@ -24,6 +24,24 @@ public class TemplateCompanionProvider : ICompanionProvider
             {
                 Message = context.Safety.Guidance,
                 ProviderId = "safety-protocol",
+                ExposedEmotionToUser = false
+            });
+        }
+
+        var normalized = ConversationLanguageService.Normalize(context.CurrentMessage);
+        // Explicit requests for coping support are actionable, not just emotion labels.
+        // Keep the exercise optional and never claim it treats a condition.
+        if (normalized is "help me calm down" or "how can i calm down" or "help me relax"
+            or "i need to calm down" or "calm me down" or "grounding exercise"
+            or "help me with stress" or "romba stress ah irukku help pannu"
+            or "எனக்கு அமைதியாக இருக்க உதவுங்கள்")
+        {
+            return Task.FromResult(new CompanionReply
+            {
+                Message = IsTanglish(context)
+                    ? "Seri, comfortable-aa irundha kaal rendaiyum floor-la vai. Sutthi paathu unakku theriyura five things notice pannu. Force panna vendam. Calm space-la guided grounding try pannalaam (/calm). Illana enna nadanthuchu nu pesalaam."
+                    : "If it feels comfortable, place your feet on the floor and notice five things you can see. You don't need to force yourself to feel calm. Open Calm space or type /calm for a guided grounding exercise, or tell me what's weighing on you.",
+                ProviderId = ProviderId,
                 ExposedEmotionToUser = false
             });
         }
@@ -341,5 +359,5 @@ public class TemplateCompanionProvider : ICompanionProvider
         || ConversationLanguageService.LooksTanglish(ctx.CurrentMessage);
 
     private static string Pick(params string[] options) =>
-        options[Rng.Next(options.Length)];
+        options[Random.Shared.Next(options.Length)];
 }

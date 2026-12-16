@@ -164,13 +164,23 @@
         <p class="note">This tab keeps a temporary conversation for about 45 minutes. It is not long-term memory. Facial analysis is experimental and off.</p>
         <details class="assistant-tools" id="assistantTools">
           <summary>Personal assistant &amp; wellbeing tools</summary>
-          <p class="note">These tools run in this open page, not on the server. Tasks and timers reset when you leave or reload; no background reminders or external actions.</p>
-          <section aria-label="Task list">
-            <h3>My tasks</h3>
+          <p class="note">These tools run in this open page, not on the server. Temporary tasks and timers reset when you leave or reload. Signed-in users can explicitly save tasks to their account. No background reminders or external actions.</p>
+          <section id="localTaskPanel" aria-label="Temporary task list">
+            <h3>Temporary tasks</h3>
             <label for="assistantTaskInput">New task</label>
             <input id="assistantTaskInput" type="text" maxlength="200" placeholder="One thing to do next" />
             <button id="assistantTaskAdd" type="button">Add task</button>
             <ul id="assistantTaskList"></ul>
+          </section>
+          <section id="savedTaskPanel" aria-label="Saved tasks" hidden>
+            <h3>My saved tasks</h3>
+            <p class="note">Saved to your account when you add a task. Not used as AI memory or training data. Remove tasks whenever you want.</p>
+            <label for="savedTaskInput">New saved task</label>
+            <input id="savedTaskInput" type="text" maxlength="200" placeholder="One thing to do next" />
+            <button id="savedTaskAdd" type="button">Save task</button>
+            <button id="savedTaskRefresh" class="secondary" type="button">Refresh</button>
+            <ul id="savedTaskList"></ul>
+            <p id="savedTaskStatus" class="note" role="status"></p>
           </section>
           <section aria-label="Focus timer">
             <h3>Focus timer</h3>
@@ -245,6 +255,7 @@
     </div>
   </div>
   <script src="/personal-assistant.js"></script>
+  <script src="/saved-tasks.js"></script>
   <script>
     const assistantTools = window.NeuroSyncAssistant?.mount(document.getElementById("assistantTools"));
     let accessToken = null;
@@ -255,6 +266,7 @@
     let mode = 'register';
     let sendingMessage = false;
     let savingConsent = false;
+    const savedTasks = window.NeuroSyncSavedTasks?.mount(document.getElementById('savedTaskPanel'), protectedFetch, () => accessToken ? userId : null);
 
     const COMPANION_SESSION_KEY = 'ns_companion_session';
     function getCompanionSessionId() {
@@ -266,6 +278,7 @@
     }
     function clearCompanionSessionId() {
       assistantTools?.reset();
+      savedTasks?.reset();
       try { sessionStorage.removeItem(COMPANION_SESSION_KEY); } catch (_) {}
     }
 
@@ -425,9 +438,9 @@
         signOutBtn.hidden = true;
       }
       apiKeyRow.hidden = !requireApiKey;
-      add('ai', "Hey. I'm NeuroSync, a wellbeing companion. I can be unsure, and I won't pretend to diagnose you. Memory stays off until you enable it. How are you, really?");
+      add('ai', "Hey. I’m NeuroSync, your personal assistant and wellbeing companion. You can manage tasks, focus, or talk about what’s on your mind. Memory stays off until you enable it.");
       loadConsent().catch(() => {});
-      if (accessToken) loadPreferences().catch(() => {});
+      if (accessToken) { loadPreferences().catch(() => {}); savedTasks?.open(); }
     }
 
     async function refreshSession() {
@@ -611,13 +624,14 @@
       const res = await protectedFetch('/api/privacy/memory/' + encodeURIComponent(id), { method: 'DELETE', headers: headers(false) });
       if (!res.ok) { add('ai', 'History deletion failed.'); return; }
       clearCompanionSessionId();
-      add('ai', 'History and current chat context deleted. A fresh session will start with your next message.');
+      add('ai', 'History and current chat context deleted. Saved tasks remain in your account.');
+      if (accessToken) savedTasks?.open();
       loadConsent();
     };
 
     deleteAccountBtn.onclick = async () => {
       if (!accessToken) return;
-      const typed = prompt('This permanently deletes the account, consent, memory, history, and baseline. Type DELETE to confirm.');
+      const typed = prompt('This permanently deletes the account, consent, memory, history, saved tasks, and baseline. Type DELETE to confirm.');
       if (typed !== 'DELETE') return;
       const res = await protectedFetch('/api/account', { method: 'DELETE', headers: headers(false) });
       if (!res.ok) { add('ai', 'Account deletion failed.'); return; }
@@ -651,6 +665,17 @@
       input.value = '';
       add('user', text);
       try {
+        const parsedCommand = window.NeuroSyncAssistant?.parseCommand(text);
+        if (accessToken && savedTasks && (parsedCommand?.kind === 'task' || parsedCommand?.kind === 'tasks')) {
+          document.getElementById('assistantTools').open = true;
+          await savedTasks.open();
+          if (parsedCommand.kind === 'task') {
+            const ok = await savedTasks.create(parsedCommand.title);
+            const reply = ok ? 'Saved to your account task list.' : 'I could not confirm the task was saved. Check your saved tasks before retrying.';
+            add('ai', reply); assistantTools?.setReply(reply);
+          } else add('ai', 'Your saved task list is open. Check its status for any loading error.');
+          return;
+        }
         const localResult = assistantTools?.run(text);
         if (localResult) { add('ai', localResult); assistantTools.setReply(localResult); return; }
         const sessionId = getCompanionSessionId();

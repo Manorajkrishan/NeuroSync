@@ -66,12 +66,12 @@ public class CompanionController : ControllerBase
             var adaptive = await _decisionEngine.GenerateResponseAsync(
                 emotionResult, userId, request.Text, sessionId);
 
-            // Learning / real-world collection: OFF unless DataSharingConsent
-            TryCollectLearningData(userId, request.Text, emotionResult);
+            // Feedback metadata is the learning surface for this beta. Do not persist raw chat
+            // into the legacy file-based collector (outside account export/deletion).
 
             // IoT: enforce consent before any execute
             var iotActions = new List<IoTAction>();
-            if (DecisionEngine.ShouldTriggerIoT(request.Text))
+            if (adaptive.Action != "crisis_support" && DecisionEngine.ShouldTriggerIoT(request.Text))
             {
                 if (_consent.HasConsent(userId, ConsentType.IoT))
                 {
@@ -184,17 +184,6 @@ public class CompanionController : ControllerBase
         return EphemeralSessionContextService.GenerateSessionId();
     }
 
-    private void TryCollectLearningData(string userId, string text, EmotionResult emotionResult)
-    {
-        // V1: auto-collect disabled unless explicit DataSharingConsent (learning consent).
-        if (!_consent.HasConsent(userId, ConsentType.DataSharing))
-            return;
-        if (emotionResult.Confidence < 0.7f)
-            return;
-
-        var dataCollector = HttpContext.RequestServices.GetService<RealWorldDataCollector>();
-        dataCollector?.CollectData(text, emotionResult.Emotion, emotionResult.Confidence);
-    }
 }
 
 public class CompanionFeedbackRequest

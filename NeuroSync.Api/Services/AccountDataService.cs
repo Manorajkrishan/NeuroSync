@@ -96,6 +96,15 @@ public sealed class AccountDataService : IAccountDataService
         profile.FaceAnalysisEnabled = consent.FaceAnalysisConsent;
         profile.IoTEnabled = consent.IoTConsent;
         profile.ShareLearningData = consent.DataSharingConsent;
+        if (!consent.DataSharingConsent)
+        {
+            // Revocation applies to previously consented feedback as well.
+            var sharedFeedback = await _db.CompanionFeedback
+                .Where(f => f.UserId == userId && f.ShareForLearning)
+                .ToListAsync(cancellationToken).ConfigureAwait(false);
+            foreach (var feedback in sharedFeedback)
+                feedback.ShareForLearning = false;
+        }
         profile.UpdatedAtUtc = DateTime.UtcNow;
         await _db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
     }

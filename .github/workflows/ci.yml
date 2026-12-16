@@ -15,6 +15,7 @@ jobs:
       - name: Check local assistant JavaScript
         run: |
           node --check NeuroSync.Api/wwwroot/personal-assistant.js
+          node --check NeuroSync.Api/wwwroot/saved-tasks.js
           node --test tests/personal-assistant.test.cjs
       - name: Setup .NET
         uses: actions/setup-dotnet@v6

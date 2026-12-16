@@ -33,6 +33,7 @@ public class NeuroSyncDbContext : IdentityDbContext<ApplicationUser>
     public DbSet<ConversationHistoryEntry> ConversationHistories { get; set; }
     public DbSet<UserBaselineRecord> UserBaselines { get; set; }
     public DbSet<CompanionFeedbackRecord> CompanionFeedback { get; set; }
+    public DbSet<AssistantTaskRecord> AssistantTasks { get; set; }
     public DbSet<RefreshToken> RefreshTokens { get; set; }
     public DbSet<AuditEvent> AuditEvents { get; set; }
 
@@ -174,6 +175,16 @@ public class NeuroSyncDbContext : IdentityDbContext<ApplicationUser>
             entity.HasKey(e => e.UserId);
             entity.Property(e => e.UserId).HasMaxLength(450);
             entity.HasOne<ApplicationUser>().WithOne().HasForeignKey<UserBaselineRecord>(e => e.UserId)
+                .OnDelete(DeleteBehavior.Cascade);
+        });
+        modelBuilder.Entity<AssistantTaskRecord>(entity =>
+        {
+            entity.HasKey(e => e.Id);
+            entity.Property(e => e.UserId).HasMaxLength(450);
+            entity.Property(e => e.Title).HasMaxLength(200);
+            entity.HasIndex(e => e.UserId);
+            entity.HasIndex(e => e.UpdatedAtUtc);
+            entity.HasOne<ApplicationUser>().WithMany().HasForeignKey(e => e.UserId)
                 .OnDelete(DeleteBehavior.Cascade);
         });
         modelBuilder.Entity<CompanionFeedbackRecord>(entity =>

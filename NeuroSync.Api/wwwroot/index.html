@@ -59,6 +59,16 @@
     .feedback button { padding: 4px 8px; border-radius: 8px; font-size: .78rem; background: transparent; color: var(--muted); border: 1px solid var(--line); }
     .feedback button.selected { color: var(--ink); border-color: rgba(61,155,122,.7); background: rgba(61,155,122,.12); }
     .feedback span { color: var(--muted); font-size: .72rem; }
+    .assistant-tools { margin-top: 14px; border-top: 1px solid var(--line); padding-top: 12px; }
+    .assistant-tools summary { cursor:pointer; font-weight:600; }
+    .assistant-tools section { margin-top: 12px; padding: 10px; border: 1px solid var(--line); border-radius:12px; }
+    .assistant-tools h3 { margin:0 0 6px; font-size:1rem; }
+    .assistant-tools button { padding:8px 12px; margin:3px 0; }
+    .assistant-tools input[type="number"] { width: 84px; padding:8px; border-radius:8px; border:1px solid var(--line); background:var(--bg0); color:var(--ink); }
+    .assistant-tools ul { padding-left:0; list-style:none; }
+    .assistant-tools li { display:flex; align-items:center; justify-content:space-between; gap:8px; overflow-wrap:anywhere; }
+    .assistant-tools .done { text-decoration:line-through; opacity:.7; }
+    .assistant-tools output { font-size:1.5rem; font-variant-numeric:tabular-nums; margin-left:8px; }
     .composer { display: flex; gap: 8px; margin-top: 10px; }
     .composer textarea, input[type="email"], input[type="password"], input[type="text"], select {
       width: 100%; border-radius: 12px; border: 1px solid var(--line);
@@ -148,10 +158,43 @@
         <div id="chat"></div>
         <div id="actionOffer" class="offer"></div>
         <div class="composer">
-          <textarea id="input" placeholder="Say what's going on (text only for this beta)"></textarea>
+          <textarea id="input" placeholder="Talk to NeuroSync, or type /task, /timer 25, /calm"></textarea>
           <button id="send" type="button">Send</button>
         </div>
-        <p class="note">This tab keeps a temporary session for about 45 minutes. It is not long-term memory. Facial analysis is experimental and off.</p>
+        <p class="note">This tab keeps a temporary conversation for about 45 minutes. It is not long-term memory. Facial analysis is experimental and off.</p>
+        <details class="assistant-tools" id="assistantTools">
+          <summary>Personal assistant &amp; wellbeing tools</summary>
+          <p class="note">These tools run in this open page, not on the server. Tasks and timers reset when you leave or reload; no background reminders or external actions.</p>
+          <section aria-label="Task list">
+            <h3>My tasks</h3>
+            <label for="assistantTaskInput">New task</label>
+            <input id="assistantTaskInput" type="text" maxlength="200" placeholder="One thing to do next" />
+            <button id="assistantTaskAdd" type="button">Add task</button>
+            <ul id="assistantTaskList"></ul>
+          </section>
+          <section aria-label="Focus timer">
+            <h3>Focus timer</h3>
+            <label for="assistantMinutes">Minutes</label>
+            <input id="assistantMinutes" type="number" min="1" max="180" step="1" value="25" />
+            <output id="assistantTimerDisplay" aria-label="Time remaining">00:00</output>
+            <div><button id="assistantTimerStart" type="button">Start</button> <button id="assistantTimerStop" type="button" class="secondary">Stop</button></div>
+          </section>
+          <section aria-label="Grounding exercise">
+            <h3>Calm space</h3>
+            <p id="assistantGroundingText" aria-live="polite"></p>
+            <button id="assistantGroundStart" type="button">Start grounding</button>
+            <button id="assistantGroundNext" type="button" class="secondary" hidden>Next step</button>
+            <button id="assistantGroundStop" type="button" class="secondary" hidden>Stop</button>
+            <p class="note">Optional support, not treatment. If you feel unsafe or need urgent help, contact a trusted person or emergency services.</p>
+          </section>
+          <section aria-label="Voice playback">
+            <h3>Voice</h3>
+            <button id="assistantSpeak" type="button" class="secondary">Read last reply</button>
+            <button id="assistantStopSpeech" type="button" class="secondary">Stop reading</button>
+            <p class="note">Plays only on request using a device-reported local English voice, when available. No microphone or cloud voice fallback.</p>
+          </section>
+          <p class="note" id="assistantStatus" role="status" aria-live="polite"></p>
+        </details>
       </section>
 
       <aside class="panel side">
@@ -201,7 +244,9 @@
       </aside>
     </div>
   </div>
+  <script src="/personal-assistant.js"></script>
   <script>
+    const assistantTools = window.NeuroSyncAssistant?.mount(document.getElementById("assistantTools"));
     let accessToken = null;
     let userId = null;
     let authRequired = true;
@@ -220,6 +265,7 @@
       try { sessionStorage.setItem(COMPANION_SESSION_KEY, id); } catch (_) {}
     }
     function clearCompanionSessionId() {
+      assistantTools?.reset();
       try { sessionStorage.removeItem(COMPANION_SESSION_KEY); } catch (_) {}
     }
 
@@ -605,6 +651,8 @@
       input.value = '';
       add('user', text);
       try {
+        const localResult = assistantTools?.run(text);
+        if (localResult) { add('ai', localResult); assistantTools.setReply(localResult); return; }
         const sessionId = getCompanionSessionId();
         const payload = { text, userId: id };
         if (sessionId) payload.sessionId = sessionId;
@@ -638,6 +686,7 @@
         }
         if (data.sessionId) saveCompanionSessionId(data.sessionId);
         add('ai', data.message || '...');
+        assistantTools?.setReply(data.message || '');
         addFeedbackControls(data);
         updateDevInsights(data);
         if (data.actionOffer) {
